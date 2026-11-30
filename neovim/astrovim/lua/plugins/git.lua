@@ -1,3 +1,71 @@
+-- Functions, by table (each one is documented again where it is defined):
+--
+-- cmd (keymaps and :GitReview)
+--   new: pick base, then compare, then review.new
+--   resume: pick an open review tab and rebuild it from git; none open: new
+--   close: pick an open review tab and close it
+--   edit: move a local or remote review into a new worktree (editable)
+--   delete: pick a review worktree, remove it and close its tabs
+--   toggle_tree: show or hide the review tree
+-- commands.GitReview: parse base...compare, then review.new; complete: branch names, "..." after base.
+-- handlers (autocmds)
+--   buf_enter: gitsigns base for the entered buffer (git.sync_base)
+--   gitsigns_update: re-apply the base once gitsigns attaches
+--   buf_read_post: forget the base gitsigns reset on read
+--   tab_closed: drop the state of closed review tabs
+--   tab_enter: rebuild a review tab from git (review.open), else tab_sync
+--   tab_sync: sync the current tab's gitsigns base and quickfix without git
+--   vim_leave_pre: remove placeholders an aborted session load left
+-- session (resession)
+--   on_pre_load: create placeholders for missing worktrees so the load does not abort
+--   restore: post_load: rebuild every restored review tab
+--   on_save: save each review tab's spec and current file
+--   pre_load: drop what an aborted load left behind
+--   remove_placeholders: remove placeholder folders and their empty parents
+-- review
+--   new: check the merge-base, open a new tab, then review.open
+--   open: set up the current tab for review r (spec, name, tcd, merge-base), then load
+--   load: fill the current tab: changed files, editor window, quickfix, gitsigns base, tree
+--   current_file: path of the review file shown in a tab
+--   editor_window: the current tab's file window
+--   pick: pick an open review tab (skips the picker when there is one)
+-- worktree
+--   missing: review whose worktree is gone
+--   close_missing: close every review tab of a missing worktree
+--   leave_folder: move cwds out of a removed worktree
+--   close_tab: close a tab, even the last one
+--   wipe_buffers: wipe the buffers of a removed worktree
+-- quickfix
+--   set: fill the review list
+--   select: make a buffer's entry current
+--   leave: drop the review list, back to the user's list
+--   titles: title of each list in the history
+--   back: position of the user's list to go back to
+--   newest: make the newest list current before adding one
+--   drop: rebuild the history without review lists
+--   text: quickfixtextfunc of the review list
+-- git
+--   run: run git through fugitive
+--   merge_base: merge-base of a review, or nil after saying why
+--   review_choices: what a review can compare (checkout, worktrees, branches), the branches and the main worktree
+--   worktrees: worktrees of the current repo
+--   changed_files: changed files of a review since its merge-base
+--   worktree_folder: folder and branch for a new review worktree
+--   add_worktree: create a worktree
+--   review_worktrees: worktrees edit created
+--   remove_worktree: remove a worktree
+--   sync_base: gitsigns base of a buffer for the current tab
+--   is_fugitive: buffer is a fugitive:// blob
+--   sync_tab: sync_base every buffer in the current tab
+-- files
+--   folder_chunks, file_chunks: icon, name and colour chunks for the tree and quickfix
+--   chunks_text: chunks as plain text
+--   file_order: folders first, then by name
+-- tree
+--   find_window: window of the review tree
+--   open: open the tree sidebar
+--   close: close the tree sidebar
+
 -- config: settings, variable names and messages; fixed once loaded
 -- state: what changes at runtime, kept in Lua between calls
 -- cmd: the <Leader>g. commands
