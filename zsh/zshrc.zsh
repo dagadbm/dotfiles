@@ -274,11 +274,6 @@ alias c="_claude"
 alias cr='_claude_fzf_resume'
 alias ct='_claude_fzf_worktree'
 
-# bun
-[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
-export BUN_INSTALL="$HOME/.bun"
-export PATH="$BUN_INSTALL/bin:$PATH"
-
 # pnpm
 export PNPM_HOME="$HOME/Library/pnpm"
 case ":$PATH:" in
