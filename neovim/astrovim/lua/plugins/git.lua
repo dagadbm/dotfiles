@@ -856,10 +856,41 @@ git = {
     -- a branch deleted since the review was opened (or saved), else unrelated histories
     for _, branch in ipairs { r.base, r.ref } do
       if not git.run({ "rev-parse", "--verify", "--quiet", branch .. "^{commit}" }, r.path)[1] then
-        return vim.notify(config.messages.missing_branch:format(branch), vim.log.levels.ERROR)
+        -- not return vim.notify(...): snacks' notify returns an id, which callers would take as a merge-base
+        vim.notify(config.messages.missing_branch:format(branch), vim.log.levels.ERROR)
+        return
       end
     end
     vim.notify(config.messages.no_merge_base:format(r.base), vim.log.levels.ERROR)
+  end,
+
+  -- what a review can compare: { kind, name, ref?, path? } items, the branches ({ kind, name }, local then remote)
+  -- and the main worktree
+  review_choices = function()
+    local items, checked_out, branches = {}, {}, {}
+    -- checkout: the main worktree (listed first); worktree: linked ones. Both have real, editable files
+    local worktrees = git.worktrees()
+    local repo = worktrees[1] and worktrees[1].path
+    for i, w in ipairs(worktrees) do
+      if w.branch then
+        checked_out[w.branch] = true
+        -- a worktree removed or moved outside git: nothing to review, and its branch cannot get a new one
+        if i == 1 or vim.uv.fs_stat(w.path .. "/.git") then
+          table.insert(items, { kind = i == 1 and "checkout" or "worktree", name = w.branch, path = w.path })
+        end
+      end
+    end
+    -- local / remote: branches not checked out anywhere, reviewed as read-only git snapshots;
+    -- skip remote HEAD pointers (refs/remotes/origin/HEAD shortens to "origin")
+    for _, refname in ipairs(git.run { "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes" }) do
+      if not refname:match "/HEAD$" then
+        local ref = refname:gsub("^refs/heads/", ""):gsub("^refs/remotes/", "")
+        local kind = vim.startswith(refname, "refs/heads/") and "local" or "remote"
+        table.insert(branches, { kind = kind, name = ref })
+        if not checked_out[ref] then table.insert(items, { kind = kind, name = ref, ref = ref }) end
+      end
+    end
+    return items, branches, repo
   end,
 
   -- worktrees of the current repo, the main one first: { path, branch? } (branch nil when detached);
