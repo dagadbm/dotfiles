@@ -10,15 +10,16 @@
     "syntax.green: git-branch, worktree-branch",
     "syntax.green (each RGB channel x0.75, rounded: #659047): current-working-dir",
     "syntax.yellow (taken from p10k clean/modified): git-changes, git-pr",
-    "syntax.text: custom-command pmset, custom-command date",
+    "syntax.text: custom-command pmset+date (one command, one spawn; preserveColors drops the widget colour, so the command emits syntax.text and ui.border | as truecolor escapes itself)",
+    "syntax.green, ui.green, syntax.yellow, ui.yellow, syntax.orange, ui.orange, syntax.red, ui.red (taken from tmux @batt_color_charge_primary_tier8..1, same >=95/80/65/50/35/20/>5 thresholds): battery percentage and time left",
     "ui.border: all separators (incl. |)",
     "notes: format hex:RRGGBB, needs colorLevel 3",
-    "notes: one hue per group, never shared; syntax.red only for errors/warnings; a label takes its value's colour (widgets cannot colour by threshold)",
+    "notes: one hue per group, never shared; syntax.red only for errors/warnings; a label takes its value's colour (widgets cannot colour by threshold); exception: battery charge tiers reuse tmux colours",
     "notes: tokens-cached and cache-hit-rate labels: Nerd Font bolt U+F0E7 (JetBrainsMono Nerd Font Mono) plus a trailing space, so it clears the value"
   ],
   "colorLevel": 3,
   "compactThreshold": 60,
-  "customCommandCacheTtlSeconds": 0,
+  "customCommandCacheTtlSeconds": 20,
   "defaultPaddingSide": "both",
   "flexMode": "full",
   "gitCacheTtlSeconds": 5,
@@ -346,20 +347,9 @@
       },
       {
         "color": "hex:ADB0BB",
-        "commandPath": "pmset -g batt | awk '/InternalBattery/{s=$0; if(s~/discharging/){e=\"🔋\"} else if(s~/ charging;/){e=\"⚡\"} else if(s~/AC|charg/){e=\"🔌 \"} else {e=\"❔\"}; gsub(/;/,\"\",$3); t=\" ~?:??\"; if(s~/charged/) t=\" charged\"; else if(match(s,/[0-9]+:[0-9]+ remaining/)) t=\" ~\" substr(s,RSTART,RLENGTH-10); print e $3 t}'",
+        "commandPath": "printf '\\033[38;2;173;176;187m'; pmset -g batt | awk '/InternalBattery/{s=$0; if(s~/discharging/){e=\"🔋\"} else if(s~/ charging;/){e=\"⚡\"} else if(s~/AC|charg/){e=\"🔌 \"} else {e=\"❔\"}; gsub(/;/,\"\",$3); t=\" ~?:??\"; if(s~/charged/) t=\" charged\"; else if(match(s,/[0-9]+:[0-9]+ remaining/)) t=\" ~\" substr(s,RSTART,RLENGTH-10); n=$3+0; c=(n>=95)?\"135;192;95\":(n>=80)?\"117;173;71\":(n>=65)?\"223;171;37\":(n>=50)?\"208;146;20\":(n>=35)?\"245;152;58\":(n>=20)?\"235;131;50\":(n>5)?\"255;131;139\":\"248;116;126\"; printf \"%s\\033[38;2;%sm%s%s\", e, c, $3, t}'; printf ' \\033[38;2;58;62;71m|\\033[38;2;173;176;187m '; printf '%s\\033[39m' \"$(date '+%A %d/%m %H:%M')\"",
         "id": "5e1a0c3b-8d2f-4a7e-9b61-3f0d2c7a9e14",
-        "type": "custom-command"
-      },
-      {
-        "character": "|",
-        "color": "hex:3A3E47",
-        "id": "9f3b7d21-6a4e-4c08-8e5d-2b1a7f0c63d9",
-        "type": "separator"
-      },
-      {
-        "color": "hex:ADB0BB",
-        "commandPath": "date '+%A %d/%m %H:%M'",
-        "id": "d2baedb3-b677-4a53-8edd-ca52618d3492",
+        "preserveColors": true,
         "type": "custom-command"
       }
     ]
