@@ -73,7 +73,6 @@ cask "wezterm@nightly"
 cask "ghostty"
 ## utils
 cask "hammerspoon"
-cask "anomalyco/tap/spaceman", trusted: true
 ## productivity
 cask "penc", args: { appdir: "/Applications" }
 cask "alfred", args: { appdir: "/Applications" }
@@ -123,6 +122,5 @@ tap "anomalyco/tap", trusted: true
 cask "anomalyco/tap/hex", trusted: true
 ### utils
 cask "agentsview"
-cask "codexbar"
 cask "terminal-browser"
 cask "lm-studio", args: { appdir: "/Applications" } # can only run on /Applications

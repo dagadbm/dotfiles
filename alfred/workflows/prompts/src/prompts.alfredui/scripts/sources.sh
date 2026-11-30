@@ -61,10 +61,14 @@ _parse() {
 }
 
 # _clone <url> <dir> [ref] [sha]
+# Lean: one commit, no other branches, no tags. A sha is fetched on its own.
 _clone() {
-  git clone --quiet --filter=blob:none ${3:+--branch "$3"} "$1" "$2" || return
   if [[ -n "${4:-}" ]]; then
-    git -C "$2" checkout --quiet "$4"
+    git init --quiet "$2" &&
+      git -C "$2" fetch --quiet --depth 1 --no-tags "$1" "$4" &&
+      git -C "$2" checkout --quiet FETCH_HEAD
+  else
+    git clone --quiet --depth 1 --single-branch --no-tags ${3:+--branch "$3"} "$1" "$2"
   fi
 }
 

@@ -5,7 +5,8 @@ source "$(dirname "$0")/utils.sh"
 
 _sudo_keepalive
 
-mise run --jobs 100 \
+mise run --continue-on-error --jobs 100 \
+  ::: brew:update \
   ::: tmux:update \
   ::: submodules:update \
   ::: shell:update \
@@ -17,5 +18,3 @@ mise run --jobs 100 \
   ::: alfred-workflows:update \
   ::: macos:update \
   ::: tailscale:update
-
-mise run brew:update
