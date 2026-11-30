@@ -1,95 +1,140 @@
--- Functions, by table (each one is documented again where it is defined):
---
--- cmd (keymaps and :GitReview)
---   new: pick base, then compare, then review.new
---   resume: pick an open review tab and rebuild it from git; none open: new
---   close: pick an open review tab and close it
---   edit: move a local or remote review into a new worktree (editable)
---   delete: pick a review worktree, remove it and close its tabs
---   toggle_tree: show or hide the review tree
--- commands.GitReview: parse base...compare, then review.new; complete: branch names, "..." after base.
--- handlers (autocmds)
---   buf_enter: gitsigns base for the entered buffer (git.sync_base)
---   gitsigns_update: re-apply the base once gitsigns attaches
---   buf_read_post: forget the base gitsigns reset on read
---   tab_closed: drop the state of closed review tabs
---   tab_enter: rebuild a review tab from git (review.open), else tab_sync
---   tab_sync: sync the current tab's gitsigns base and quickfix without git
---   vim_leave_pre: remove placeholders an aborted session load left
--- session (resession)
---   on_pre_load: create placeholders for missing worktrees so the load does not abort
---   restore: post_load: rebuild every restored review tab
---   on_save: save each review tab's spec and current file
---   pre_load: drop what an aborted load left behind
---   remove_placeholders: remove placeholder folders and their empty parents
--- review
---   new: check the merge-base, open a new tab, then review.open
---   open: set up the current tab for review r (spec, name, tcd, merge-base), then load
---   load: fill the current tab: changed files, editor window, quickfix, gitsigns base, tree
---   current_file: path of the review file shown in a tab
---   editor_window: the current tab's file window
---   pick: pick an open review tab (skips the picker when there is one)
--- worktree
---   missing: review whose worktree is gone
---   close_missing: close every review tab of a missing worktree
---   leave_folder: move cwds out of a removed worktree
---   close_tab: close a tab, even the last one
---   wipe_buffers: wipe the buffers of a removed worktree
--- quickfix
---   set: fill the review list
---   select: make a buffer's entry current
---   leave: drop the review list, back to the user's list
---   titles: title of each list in the history
---   back: position of the user's list to go back to
---   newest: make the newest list current before adding one
---   drop: rebuild the history without review lists
---   text: quickfixtextfunc of the review list
--- git
---   run: run git through fugitive
---   merge_base: merge-base of a review, or nil after saying why
---   review_choices: what a review can compare (checkout, worktrees, branches), the branches and the main worktree
---   worktrees: worktrees of the current repo
---   changed_files: changed files of a review since its merge-base
---   worktree_folder: folder and branch for a new review worktree
---   add_worktree: create a worktree
---   review_worktrees: worktrees edit created
---   remove_worktree: remove a worktree
---   sync_base: gitsigns base of a buffer for the current tab
---   is_fugitive: buffer is a fugitive:// blob
---   sync_tab: sync_base every buffer in the current tab
--- files
---   folder_chunks, file_chunks: icon, name and colour chunks for the tree and quickfix
---   chunks_text: chunks as plain text
---   file_order: folders first, then by name
--- tree
---   find_window: window of the review tree
---   open: open the tree sidebar
---   close: close the tree sidebar
-
+local config, state, cmd, mappings, commands, autocmds, handlers
 -- config: settings, variable names and messages; fixed once loaded
+--
 -- state: what changes at runtime, kept in Lua between calls
+--
 -- cmd: the <Leader>g. commands
+--   new: pick base and compare (as git diff base...compare), then open the review in a new tab
+--   resume: pick an open review tab (the current one first), then rebuild it from git: merge-base, quickfix, gitsigns
+--     base and tree; no open review: start a new one
+--   close: pick an open review tab and close it (TabClosed drops its state)
+--   edit: pick a local or remote review tab and review its branch in a new worktree instead (editable), after
+--     confirming
+--   delete: pick a worktree edit created (config.namespace), remove it and close its review tabs
+--   toggle_tree: show or hide the current tab's review tree
+--
 -- mappings: the <Leader>g. keymaps, set through astrocore
+--
 -- commands: :GitReview, set through astrocore
--- autocmds: the config.namespace augroup, set through astrocore: handlers on buffer and tab switches, gitsigns
--- updates, exit
-local config, state, cmd, mappings, commands, autocmds
-
+--   GitReview: base...compare, the picker's order; both any revision (branch, tag, commit)
+--   GitReview complete: branch names; after "base..." completes the compare
+--
+-- autocmds: the config.namespace augroup, set through astrocore: handlers on buffer and tab switches, gitsigns updates,
+--   exit
+--
 -- handlers: autocmd callbacks (buffer and tab switches, gitsigns updates, exit)
+--   buf_enter: BufEnter: gitsigns base per tab (see git.sync_base); it returns at once when the base is unchanged, and
+--     also resets buffers after the last review closes
+--   gitsigns_update: User GitSignsUpdate: gitsigns ignores change_base on buffers it has not attached to yet (review
+--     files open lazily); its first update after attaching applies the base
+--   buf_read_post: BufReadPost: a read makes gitsigns attach again with its default base
+--   tab_closed: TabClosed: drop the state of closed review tabs
+--   tab_enter: TabEnter: a review tab rebuilds from git like resume (files changed in other tabs show in its quickfix,
+--     tree and gitsigns; review.open closes it when its worktree is gone); other tabs as tab_sync
+--   tab_sync: sync the current tab without git: from tab_switch (plain tabs), after closing a tab, and after a session
+--     load or save: give its buffers their gitsigns base; quickfix is global, so a review tab swaps in its last list and
+--     other tabs clear a review list but keep any other list
+--   vim_leave_pre: VimLeavePre: placeholders of a load resession aborted: remove them now, the next nvim may never
+--     load that session
+
+local session, review, worktree, quickfix, git, files, tree
 -- session: resession extension and hooks: save and restore review tabs, placeholders for missing worktrees
+--   on_pre_load: extension: resession restores each tab's cwd after this, and a worktree deleted outside nvim aborts
+--     the whole load (E344): create an empty folder in its place, restore closes the review and removes it. The rebuild
+--     waits for the post_load hook (restore): events are off until then, and fugitive reads blobs in BufReadCmd (they
+--     would show empty)
+--   restore: post_load hook: end of a session load, events back on: tabs are recreated in saved order; rebuild each
+--     review (quickfix, gitsigns, tree) from git, or close it with its buffers when its worktree is gone (see
+--     on_pre_load)
+--   on_save: extension: { tab = tab number in the session, review = vim.t[config.vars.spec], current = path of the
+--     review file shown }; a list, a sparse table breaks json. current: resession does not save fugitive blob windows
+--   pre_load: pre_load hook, before every load (tab sessions skip on_pre_load): drop what a load resession aborted
+--     left behind, else restore would act on its reviews; remove its placeholders if still empty
+--   remove_placeholders: remove placeholder folders on_pre_load made, only while one holds nothing but its mark, then
+--     the empty parents mkdir made for them (up to the top folder each mark records). All folders first, parents after:
+--     placeholders may share parents, in any order. cwds move out of each folder first (an exit autosave would store
+--     them, and loading that session fails: E344)
+--
 -- review: open a review in a tab, pick review tabs, find the file shown
+--   new: review compare (a review_choices item) against base in a new tab
+--   open: fill the current tab with review r; checkout and worktree reviews (r.path) are editable, local and remote
+--     read-only. current: see review.load
+--   load: load review r into the current tab, diffed from merge-base mb: editor window, quickfix (one entry per file),
+--     gitsigns base and tree; current: path of the file to show (a restored session's), else the first
+--   current_file: path of the review file shown in tab's editor window, or nil
+--   editor_window: window of the current tab that shows files (not the tree, quickfix or a float), the previous one if
+--     it does, or nil
+--   pick: pick an open review tab and pass it to cb; skips the picker when only one filter(r): only offer reviews it
+--     accepts; label names them in the "none open" warning
+--
 -- worktree: take a removed worktree out of the editor: its review tabs, buffers and cwds
+--   missing: worktree review whose worktree is gone: no folder, or a leftover one without its .git file
+--   close_missing: close review r in tab and every other tab reviewing the same worktree
+--   leave_folder: move every cwd (tab-local and global) inside path, a removed worktree, to repo (default: the main
+--     repo of the current one, else home): a cwd left on a missing folder breaks later :tcd/:cd (E344)
+--   close_tab: close tab (TabClosed drops its state); the last tab cannot close (E784), so open an empty one first
+--   wipe_buffers: wipe the buffers of files under path (a removed worktree), unsaved edits included, and fugitive
+--     blobs read through it (fugitive://<repo>/.git/worktrees/<folder>//<sha>/<file>)
+--
 -- quickfix: the review list in the global quickfix history, swapped with the user's lists per tab
+--   set: fill the quickfix list (global) with changed (one entry per file), current entry at the current buffer
+--   select: make the entry of buf current in the review list (]q [q continue from it), if the current list is the
+--     review one
+--   leave: drop the review list (always the newest) and go back to the user's list: the one current now, else the one
+--     before the review tab took over
+--   titles: title of each list in the quickfix history, by position
+--   back: position of the user's list to go back to when leaving the review tabs: the current one unless it is a
+--     review list, else the one recorded when a review tab took over
+--   newest: make the newest list current before adding one: adding after the current one frees every newer list. A
+--     full history (10 lists) drops the oldest on the next add: shift qf_back with it
+--   drop: rebuild the quickfix history without review lists (difftool's included, changed_files titles them) and
+--     without empty untitled ones (or resession's): the history cannot delete one list. Returns the new position of list
+--     target (0: dropped or none). Vimscript: a Lua copy turns a funcref quickfixtextfunc or context into vim.NIL
+--   text: quickfixtextfunc of the review list: file icon, repo-relative path, status icon
+--
 -- git: git through fugitive (merge-base, changed files, worktrees) and the gitsigns base per tab
+--   run: run git through fugitive in the repo containing path (default: cwd); returns the stdout lines ({} on failure)
+--     and fugitive's full result
+--   merge_base: merge-base of review r's base and compare branch, or nil after saying why
+--   review_choices: what a review can compare: { kind, name, ref?, path? } items, the branches ({ kind, name }, local
+--     then remote) and the main worktree
+--   worktrees: worktrees of the current repo, the main one first: { path, branch? } (branch nil when detached);
+--     porcelain, so paths with spaces parse
+--   changed_files: changed files of review r since merge-base mb, in tree order: { status, path, bufnr }. fugitive's
+--     difftool computes the diff and its buffers (fugitive:// blobs, or worktree files); worktree reviews add untracked
+--     files as U, which diffs never list.
+--   worktree_folder: sibling folder to check ref out into, and the branch it gets; remote: ref is <remote>/<branch>,
+--     the branch drops the remote
+--   add_worktree: check ref out into a new worktree at path as branch (see worktree_folder); true, or nil after
+--     showing git's error
+--   review_worktrees: worktrees of the current repo that edit created (folder starts with config.worktree_prefix, or
+--     with git_review_ from before): { path, branch, repo }; repo is the main worktree (listed first), where
+--     remove_worktree runs git
+--   remove_worktree: remove the worktree at path (picking it in delete is the confirmation), running git from repo
+--     (git refuses to remove the worktree it runs in), then on_success(); git refuses on uncommitted changes
+--   sync_base: buffers are shared by all tabs: give buf the gitsigns base of the current tab, the review merge-base if
+--     buf is one of its files, else gitsigns' default. Only calls gitsigns when the base changes, which also ends the
+--     GitSignsUpdate that change_base itself triggers
+--   is_fugitive: buf is a fugitive:// buffer (a blob, not a file on disk)
+--   sync_tab: sync_base every buffer shown in the current tab
+--
 -- files: how files and folders show (icons, colours, order) in the tree and quickfix
+--   folder_chunks: { text, highlight } chunks for a folder: folder icon, name
+--   file_chunks: { text, highlight } chunks for a file: file icon, name, status icon
+--   chunks_text: join chunks into plain text
+--   file_order: folders before files, then by name, at the first differing level
+--
 -- tree: the review file tree sidebar
-local handlers, session, review, worktree, quickfix, git, files, tree
+--   find_window: window showing the review file tree in tab (default: current), or nil
+--   open: open the review file tree as a left sidebar in the current tab
+--   close: close the review file tree in tab (default: current), if open
 
 config = {
   -- file marking placeholder folders as ours, so a later nvim (after a load resession aborted) can still remove them
   placeholder_mark = ".git_review_placeholder",
   -- filetype of the tree buffer, how tree.find_window finds it
   tree_filetype = "GitReview",
+  -- width of the tree buffer
   tree_width = 40,
   -- prefix of config.vars, augroups and the resession extension
   namespace = "git_review",
@@ -115,22 +160,16 @@ config = {
     no_open_reviews = "no open%s reviews",
     no_worktrees = "no review worktrees to delete",
     no_merge_base = "no merge-base for %s",
-    -- branch
     missing_branch = "branch %s not found",
     wiped_buffer = "%s was wiped, resume the review to load it again",
     unsaved_buffers = "%s has unsaved buffers, write or discard them first",
-    -- worktree folder
     cwd_inside = "nvim's working directory (:cd) is inside %s, :cd elsewhere first",
-    -- review name, worktree folder
     missing_worktree = "%s: worktree %s no longer exists, closed the review",
     kept_modified = "kept %d modified buffers of the removed worktree: write them elsewhere or :bwipeout! them",
-    -- branch, worktree folder
     confirm_add_worktree = "create worktree %s in %s?",
     confirm_yes = "Yes",
     confirm_no = "No",
-    -- review kind (checkout, worktree, local, remote), branch, path (worktrees only)
     compare_item = "%-8s  %s  %s",
-    -- base, compare branch, review kind
     tab_name = "review %s...%s (%s)",
     pick_compare = "compare",
     pick_base = "base",
@@ -173,7 +212,6 @@ state = _G.git_review_state
 _G.git_review_state = state
 
 cmd = {
-  -- pick base and compare (as git diff base...compare), then open the review in a new tab
   new = function()
     local items, branches, repo = git.review_choices()
     -- origin's default branch, then the same local one, then the rest (local, then remote)
@@ -203,8 +241,6 @@ cmd = {
     end)
   end,
 
-  -- pick an open review tab (the current one first), then rebuild it from git: merge-base, quickfix, gitsigns base and tree;
-  -- no open review: start a new one
   resume = function()
     local any = vim.iter(vim.api.nvim_list_tabpages()):any(function(tab) return vim.t[tab][config.vars.spec] ~= nil end)
     if not any then return cmd.new() end
@@ -217,7 +253,6 @@ cmd = {
     end)
   end,
 
-  -- pick an open review tab and close it (TabClosed drops its state)
   close = function()
     review.pick(config.messages.pick_close, function(tab)
       local r = vim.t[tab][config.vars.spec]
@@ -227,7 +262,6 @@ cmd = {
     end)
   end,
 
-  -- pick a local or remote review tab and review its branch in a new worktree instead (editable), after confirming
   edit = function()
     review.pick(config.messages.pick_edit, function(tab)
       vim.api.nvim_set_current_tabpage(tab)
@@ -244,7 +278,6 @@ cmd = {
     end, function(r) return not r.path end, " local or remote")
   end,
 
-  -- pick a worktree edit created (config.namespace), remove it and close its review tabs
   delete = function()
     local worktrees = git.review_worktrees()
     if #worktrees == 0 then return vim.notify(config.messages.no_worktrees, vim.log.levels.WARN) end
@@ -306,7 +339,6 @@ cmd = {
     )
   end,
 
-  -- show or hide the current tab's review tree
   toggle_tree = function()
     if not vim.t[config.vars.spec] then return vim.notify(config.messages.no_review, vim.log.levels.WARN) end
     if tree.find_window() then return tree.close() end
@@ -328,7 +360,6 @@ mappings = {
 
 commands = {
   GitReview = {
-    -- base...compare, the picker's order; both any revision (branch, tag, commit)
     function(c)
       local base, compare = c.args:match "^(.+)%.%.%.(.+)$"
       if not base then return vim.notify(config.messages.review_command_usage, vim.log.levels.ERROR) end
@@ -339,7 +370,6 @@ commands = {
       review.new(base, choice, repo)
     end,
     nargs = 1,
-    -- branch names; after "base..." completes the compare
     complete = function(lead)
       local prefix = lead:match "^(.*%.%.%.)" or ""
       local typed = lead:sub(#prefix + 1)
@@ -381,30 +411,22 @@ autocmds = {
 }
 
 handlers = {
-  -- BufEnter: gitsigns base per tab (see git.sync_base); it returns at once when the base is unchanged, and also
-  -- resets buffers after the last review closes
   buf_enter = function(ev) git.sync_base(ev.buf) end,
 
-  -- User GitSignsUpdate: gitsigns ignores change_base on buffers it has not attached to yet (review files open
-  -- lazily); its first update after attaching applies the base
   gitsigns_update = function(ev)
     -- buffers of other tabs get their base on TabEnter
     local buf = ev.data and ev.data.buffer
     if buf and vim.tbl_contains(vim.fn.tabpagebuflist(), buf) then git.sync_base(buf) end
   end,
 
-  -- BufReadPost: a read makes gitsigns attach again with its default base
   buf_read_post = function(ev) vim.b[ev.buf][config.vars.base] = nil end,
 
-  -- TabClosed: drop the state of closed review tabs
   tab_closed = function()
     for tab in pairs(state.active) do
       if not vim.api.nvim_tabpage_is_valid(tab) then state.active[tab] = nil end
     end
   end,
 
-  -- TabEnter: a review tab rebuilds from git like resume (files changed in other tabs show in its quickfix, tree and
-  -- gitsigns; review.open closes it when its worktree is gone); other tabs as tab_sync
   tab_enter = function()
     local tab = vim.api.nvim_get_current_tabpage()
     local r = vim.t[tab][config.vars.spec]
@@ -412,9 +434,6 @@ handlers = {
     handlers.tab_sync()
   end,
 
-  -- sync the current tab without git: from tab_switch (plain tabs), after closing a tab, and after a session load or
-  -- save: give its buffers their gitsigns base; quickfix is global, so a review tab swaps in its last list and other
-  -- tabs clear a review list but keep any other list
   tab_sync = function()
     local tab = vim.api.nvim_get_current_tabpage()
     local r = vim.t[tab][config.vars.spec]
@@ -429,15 +448,10 @@ handlers = {
     end
   end,
 
-  -- VimLeavePre: placeholders of a load resession aborted: remove them now, the next nvim may never load that session
   vim_leave_pre = function() session.remove_placeholders(state.placeholders) end,
 }
 
 session = {
-  -- extension: resession restores each tab's cwd after this, and a worktree deleted outside nvim aborts the whole
-  -- load (E344): create an empty folder in its place, restore closes the review and removes it.
-  -- The rebuild waits for the post_load hook (restore): events are off until then, and fugitive reads blobs in
-  -- BufReadCmd (they would show empty)
   on_pre_load = function(saved)
     state.pending = saved
     -- resession reuses the current tab for the session's first: forget the reviews open before the load
@@ -478,8 +492,6 @@ session = {
     end
   end,
 
-  -- post_load hook: end of a session load, events back on: tabs are recreated in saved order; rebuild each review
-  -- (quickfix, gitsigns, tree) from git, or close it with its buffers when its worktree is gone (see on_pre_load)
   restore = function()
     if not state.pending then return end
     local saved, tabs, current = state.pending, vim.api.nvim_list_tabpages(), vim.api.nvim_get_current_tabpage()
@@ -518,8 +530,6 @@ session = {
     handlers.tab_sync()
   end,
 
-  -- extension: { tab = tab number in the session, review = vim.t[config.vars.spec], current = path of the review file
-  -- shown }; a list, a sparse table breaks json. current: resession does not save fugitive blob windows
   on_save = function()
     local saved = {}
     for i, tab in ipairs(vim.api.nvim_list_tabpages()) do
@@ -535,18 +545,12 @@ session = {
     return saved
   end,
 
-  -- pre_load hook, before every load (tab sessions skip on_pre_load): drop what a load resession aborted left behind,
-  -- else restore would act on its reviews; remove its placeholders if still empty
   pre_load = function()
     state.pending = nil
     session.remove_placeholders(state.placeholders)
     state.placeholders = {}
   end,
 
-  -- remove placeholder folders on_pre_load made, only while one holds nothing but its mark, then the empty
-  -- parents mkdir made for them (up to the top folder each mark records). All folders first, parents after:
-  -- placeholders may share parents, in any order. cwds move out of each folder first (an exit autosave would
-  -- store them, and loading that session fails: E344)
   remove_placeholders = function(paths)
     local tops = {}
     -- deepest first: a placeholder may sit inside another one
@@ -605,7 +609,6 @@ package.preload["resession.extensions." .. config.namespace] = function()
 end
 
 review = {
-  -- review compare (a review_choices item) against base in a new tab
   new = function(base, compare, repo)
     local r =
       { base = base, kind = compare.kind, name = compare.name, repo = repo, ref = compare.ref, path = compare.path }
@@ -614,8 +617,6 @@ review = {
     review.open(r)
   end,
 
-  -- fill the current tab with review r; checkout and worktree reviews (r.path) are editable, local and remote
-  -- read-only. current: see review.load
   open = function(r, current)
     vim.t[config.vars.spec] = r
     vim.t.name = config.messages.tab_name:format(r.base, r.name, r.kind)
@@ -631,8 +632,6 @@ review = {
     review.load(r, mb, current)
   end,
 
-  -- load review r into the current tab, diffed from merge-base mb: editor window, quickfix (one entry per
-  -- file), gitsigns base and tree; current: path of the file to show (a restored session's), else the first
   load = function(r, mb, current)
     local changed = git.changed_files(r, mb)
     vim.t[config.vars.files] = changed -- the tree and quickfix.set read these
@@ -660,7 +659,6 @@ review = {
     if not tree.find_window() then tree.open() end
   end,
 
-  -- path of the review file shown in tab's editor window, or nil
   current_file = function(tab)
     local a = state.active[tab]
     if not a then return end
@@ -670,8 +668,6 @@ review = {
     return file and file.path
   end,
 
-  -- window of the current tab that shows files (not the tree, quickfix or a float), the previous one if it
-  -- does, or nil
   editor_window = function()
     local function editor(win)
       return vim.api.nvim_win_is_valid(win)
@@ -684,8 +680,6 @@ review = {
     return vim.iter(vim.api.nvim_tabpage_list_wins(0)):find(editor)
   end,
 
-  -- pick an open review tab and pass it to cb; skips the picker when only one
-  -- filter(r): only offer reviews it accepts; label names them in the "none open" warning
   pick = function(prompt, cb, filter, label)
     local tabs = vim.tbl_filter(function(tab)
       local r = vim.t[tab][config.vars.spec]
@@ -705,10 +699,8 @@ review = {
 }
 
 worktree = {
-  -- worktree review whose worktree is gone: no folder, or a leftover one without its .git file
   missing = function(r) return r.path ~= nil and vim.uv.fs_stat(r.path .. "/.git") == nil end,
 
-  -- close review r in tab and every other tab reviewing the same worktree
   close_missing = function(tab, r)
     -- forget them all before closing any: close_tab fires handlers.tab_sync, which would close them again
     local tabs = vim.tbl_filter(function(t)
@@ -727,8 +719,6 @@ worktree = {
     vim.notify(config.messages.missing_worktree:format(name, r.path), vim.log.levels.WARN)
   end,
 
-  -- move every cwd (tab-local and global) inside path, a removed worktree, to repo (default: the main repo of
-  -- the current one, else home): a cwd left on a missing folder breaks later :tcd/:cd (E344)
   leave_folder = function(path, repo)
     local inside = function(cwd) return vim.startswith(cwd .. "/", path .. "/") end
     repo = repo or vim.fn.expand "~"
@@ -747,7 +737,6 @@ worktree = {
     end
   end,
 
-  -- close tab (TabClosed drops its state); the last tab cannot close (E784), so open an empty one first
   close_tab = function(tab)
     if not vim.api.nvim_tabpage_is_valid(tab) then return end
     if #vim.api.nvim_list_tabpages() == 1 then
@@ -760,8 +749,6 @@ worktree = {
     handlers.tab_sync()
   end,
 
-  -- wipe the buffers of files under path (a removed worktree), unsaved edits included,
-  -- and fugitive blobs read through it (fugitive://<repo>/.git/worktrees/<folder>//<sha>/<file>)
   wipe_buffers = function(path)
     local blobs, kept = "/.git/worktrees/" .. vim.fs.basename(path) .. "//", 0
     for _, buf in ipairs(vim.api.nvim_list_bufs()) do
@@ -784,7 +771,6 @@ worktree = {
 }
 
 quickfix = {
-  -- fill the quickfix list (global) with changed (one entry per file), current entry at the current buffer
   set = function(changed)
     -- a wiped buffer (:bwipeout) makes setqflist fail (E92): leave its file out until resume rebuilds the list
     changed = vim.tbl_filter(function(f) return vim.api.nvim_buf_is_valid(f.bufnr) end, changed)
@@ -820,7 +806,6 @@ quickfix = {
     quickfix.select(vim.api.nvim_get_current_buf())
   end,
 
-  -- make the entry of buf current in the review list (]q [q continue from it), if the current list is the review one
   select = function(buf)
     local l = vim.fn.getqflist { title = 1, items = 1 }
     if l.title ~= config.namespace then return end
@@ -829,8 +814,6 @@ quickfix = {
     end
   end,
 
-  -- drop the review list (always the newest) and go back to the user's list: the one current now, else the
-  -- one before the review tab took over
   leave = function()
     if not vim.tbl_contains(quickfix.titles(), config.namespace) then return end
     local back = quickfix.drop(quickfix.back())
@@ -840,7 +823,6 @@ quickfix = {
     if count > 0 then vim.cmd("silent " .. (back > 0 and back or count) .. "chistory") end
   end,
 
-  -- title of each list in the quickfix history, by position
   titles = function()
     local titles = {}
     for nr = 1, vim.fn.getqflist({ nr = "$" }).nr do
@@ -849,24 +831,17 @@ quickfix = {
     return titles
   end,
 
-  -- position of the user's list to go back to when leaving the review tabs: the current one unless it is a
-  -- review list, else the one recorded when a review tab took over
   back = function()
     local l = vim.fn.getqflist { nr = 0, title = 1 }
     return (l.nr > 0 and l.title ~= config.namespace) and l.nr or state.qf_back
   end,
 
-  -- make the newest list current before adding one: adding after the current one frees every newer list.
-  -- A full history (10 lists) drops the oldest on the next add: shift qf_back with it
   newest = function()
     local count = vim.fn.getqflist({ nr = "$" }).nr
     if count > 0 then vim.cmd("silent " .. count .. "chistory") end
     if count == 10 then state.qf_back = math.max(state.qf_back - 1, 0) end
   end,
 
-  -- rebuild the quickfix history without review lists (difftool's included, changed_files titles them) and
-  -- without empty untitled ones (or resession's): the history cannot delete one list. Returns the new position of list
-  -- target (0: dropped or none). Vimscript: a Lua copy turns a funcref quickfixtextfunc or context into vim.NIL
   drop = function(target)
     vim.api.nvim_exec2(
       ([[
@@ -902,7 +877,6 @@ quickfix = {
     return back
   end,
 
-  -- quickfixtextfunc of the review list: file icon, repo-relative path, status icon
   text = function(info)
     local items = vim.fn.getqflist({ id = info.id, items = 1 }).items or {}
     local lines = {}
@@ -915,15 +889,12 @@ quickfix = {
 }
 
 git = {
-  -- run git through fugitive in the repo containing path (default: cwd);
-  -- returns the stdout lines ({} on failure) and fugitive's full result
   run = function(args, path)
     require("lazy").load { plugins = { "vim-fugitive" } } -- Fugitive* functions exist only once it is loaded
     local out = vim.fn.FugitiveExecute(args, vim.fn.FugitiveExtractGitDir(path or vim.fn.getcwd()))
     return out.exit_status == 0 and vim.tbl_filter(function(l) return l ~= "" end, out.stdout) or {}, out
   end,
 
-  -- merge-base of review r's base and compare branch, or nil after saying why
   merge_base = function(r)
     local mb = git.run({ "merge-base", r.base, r.ref or "HEAD" }, r.path)[1]
     if mb then return mb end
@@ -938,8 +909,6 @@ git = {
     vim.notify(config.messages.no_merge_base:format(r.base), vim.log.levels.ERROR)
   end,
 
-  -- what a review can compare: { kind, name, ref?, path? } items, the branches ({ kind, name }, local then remote)
-  -- and the main worktree
   review_choices = function()
     local items, checked_out, branches = {}, {}, {}
     -- checkout: the main worktree (listed first); worktree: linked ones. Both have real, editable files
@@ -967,8 +936,6 @@ git = {
     return items, branches, repo
   end,
 
-  -- worktrees of the current repo, the main one first: { path, branch? } (branch nil when detached);
-  -- porcelain, so paths with spaces parse
   worktrees = function()
     local worktrees = {}
     for _, line in ipairs(git.run { "worktree", "list", "--porcelain" }) do
@@ -980,9 +947,6 @@ git = {
     return worktrees
   end,
 
-  -- changed files of review r since merge-base mb, in tree order: { status, path, bufnr }.
-  -- fugitive's difftool computes the diff and its buffers (fugitive:// blobs, or worktree files);
-  -- worktree reviews add untracked files as U, which diffs never list.
   changed_files = function(r, mb)
     -- :Git uses the current buffer's repo (no -C), so run it from a scratch buffer pinned to the review's repo
     local buf, git_dir = vim.api.nvim_create_buf(false, true), vim.fn.FugitiveExtractGitDir(r.path or vim.fn.getcwd())
@@ -1025,8 +989,6 @@ git = {
     return changed
   end,
 
-  -- sibling folder to check ref out into, and the branch it gets; remote: ref is <remote>/<branch>, the branch
-  -- drops the remote
   worktree_folder = function(ref, remote)
     local root = git.run({ "rev-parse", "--show-toplevel" })[1]
     local branch = remote and ref:match "^[^/]+/(.+)$" or ref
@@ -1036,7 +998,6 @@ git = {
     return vim.fs.dirname(root) .. "/" .. config.worktree_prefix .. vim.fs.basename(root) .. "__" .. folder, branch
   end,
 
-  -- check ref out into a new worktree at path as branch (see worktree_folder); true, or nil after showing git's error
   add_worktree = function(ref, branch, path)
     -- remote branch: create a local tracking branch, a worktree cannot check out <remote>/x itself
     local args = branch ~= ref and { "worktree", "add", "--track", "-b", branch, path, ref }
@@ -1046,9 +1007,6 @@ git = {
     return true
   end,
 
-  -- worktrees of the current repo that edit created (folder starts with config.worktree_prefix, or with
-  -- git_review_ from before):
-  -- { path, branch, repo }; repo is the main worktree (listed first), where remove_worktree runs git
   review_worktrees = function()
     local all = git.worktrees()
     local worktrees = {}
@@ -1061,17 +1019,12 @@ git = {
     return worktrees
   end,
 
-  -- remove the worktree at path (picking it in delete is the confirmation), running git from repo
-  -- (git refuses to remove the worktree it runs in), then on_success(); git refuses on uncommitted changes
   remove_worktree = function(path, repo, on_success)
     local _, out = git.run({ "worktree", "remove", path }, repo)
     if out.exit_status ~= 0 then return vim.notify(table.concat(out.stderr, "\n"), vim.log.levels.ERROR) end
     on_success()
   end,
 
-  -- buffers are shared by all tabs: give buf the gitsigns base of the current tab, the review merge-base
-  -- if buf is one of its files, else gitsigns' default. Only calls gitsigns when the base changes, which
-  -- also ends the GitSignsUpdate that change_base itself triggers
   sync_base = function(buf)
     local a = state.active[vim.api.nvim_get_current_tabpage()]
     local base = a and a.bufs[buf] and a.mb or nil
@@ -1110,10 +1063,8 @@ git = {
     if not ok then state.changing[buf] = nil end
   end,
 
-  -- buf is a fugitive:// buffer (a blob, not a file on disk)
   is_fugitive = function(buf) return vim.startswith(vim.api.nvim_buf_get_name(buf), "fugitive://") end,
 
-  -- sync_base every buffer shown in the current tab
   sync_tab = function()
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
       git.sync_base(vim.api.nvim_win_get_buf(win))
@@ -1122,13 +1073,11 @@ git = {
 }
 
 files = {
-  -- { text, highlight } chunks for a folder: folder icon, name
   folder_chunks = function(name, open)
     local icon = require("astroui").get_icon(open and "FolderOpen" or "FolderClosed")
     return { { icon .. " ", "Directory" }, { name, "Directory" } }
   end,
 
-  -- { text, highlight } chunks for a file: file icon, name, status icon
   file_chunks = function(name, status)
     local icon, icon_hl = require("mini.icons").get("file", name)
     local s = config.status[status] or {}
@@ -1136,12 +1085,10 @@ files = {
     return { { icon .. " ", icon_hl }, { name, s.hl }, { " " .. status_icon, s.hl } }
   end,
 
-  -- join chunks into plain text
   chunks_text = function(chunks)
     return table.concat(vim.tbl_map(function(chunk) return chunk[1] end, chunks))
   end,
 
-  -- folders before files, then by name, at the first differing level
   file_order = function(a, b)
     local pa, pb = vim.split(a, "/"), vim.split(b, "/")
     for i = 1, math.min(#pa, #pb) do
@@ -1156,14 +1103,12 @@ files = {
 }
 
 tree = {
-  -- window showing the review file tree in tab (default: current), or nil
   find_window = function(tab)
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab or 0)) do
       if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == config.tree_filetype then return win end
     end
   end,
 
-  -- open the review file tree as a left sidebar in the current tab
   open = function()
     local changed = vim.t[config.vars.files]
     local NuiTree, NuiLine = require "nui.tree", require "nui.line"
@@ -1295,7 +1240,6 @@ tree = {
     vim.api.nvim_set_current_win(editor)
   end,
 
-  -- close the review file tree in tab (default: current), if open
   close = function(tab)
     local win = tree.find_window(tab)
     if win then vim.api.nvim_win_close(win, true) end
