@@ -2,9 +2,10 @@
 -- state: what changes at runtime, kept in Lua between calls
 -- cmd: the <Leader>g. commands
 -- mappings: the <Leader>g. keymaps, set through astrocore
+-- commands: :GitReview, set through astrocore
 -- autocmds: the config.namespace augroup, set through astrocore: handlers on buffer and tab switches, gitsigns
 -- updates, exit
-local config, state, cmd, mappings, autocmds
+local config, state, cmd, mappings, commands, autocmds
 
 -- handlers: autocmd callbacks (buffer and tab switches, gitsigns updates, exit)
 -- session: resession extension and hooks: save and restore review tabs, placeholders for missing worktrees
@@ -42,6 +43,7 @@ config = {
   -- user facing notifications and prompts; %s is filled with string.format
   messages = {
     no_review = "no review in this tab",
+    review_command_usage = "usage: GitReview base...compare",
     no_open_reviews = "no open%s reviews",
     no_worktrees = "no review worktrees to delete",
     no_merge_base = "no merge-base for %s",
@@ -103,68 +105,32 @@ state = _G.git_review_state
 _G.git_review_state = state
 
 cmd = {
-  -- pick compare and base (as git diff base...compare), then open the review in a new tab
+  -- pick base and compare (as git diff base...compare), then open the review in a new tab
   new = function()
-    local items = {}
-    local checked_out = {}
-    -- checkout: the main worktree (listed first); worktree: linked ones. Both have real, editable files
-    local worktrees = git.worktrees()
-    local repo = worktrees[1] and worktrees[1].path
-    for i, w in ipairs(worktrees) do
-      if w.branch then
-        checked_out[w.branch] = true
-        -- a worktree removed or moved outside git: nothing to review, and its branch cannot get a new one
-        if i == 1 or vim.uv.fs_stat(w.path .. "/.git") then
-          table.insert(items, { kind = i == 1 and "checkout" or "worktree", name = w.branch, path = w.path })
-        end
-      end
-    end
-    -- local / remote: branches not checked out anywhere, reviewed as read-only git snapshots;
-    -- skip remote HEAD pointers (refs/remotes/origin/HEAD shortens to "origin")
-    local branches = {}
-    for _, refname in ipairs(git.run { "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes" }) do
-      if not refname:match "/HEAD$" then
-        local ref = refname:gsub("^refs/heads/", ""):gsub("^refs/remotes/", "")
-        local kind = vim.startswith(refname, "refs/heads/") and "local" or "remote"
-        table.insert(branches, { kind = kind, name = ref })
-        if not checked_out[ref] then table.insert(items, { kind = kind, name = ref, ref = ref }) end
-      end
-    end
-    -- local branches, then remote ones; origin's default branch first in each (branches is already local, then remote)
+    local items, branches, repo = git.review_choices()
+    -- origin's default branch, then the same local one, then the rest (local, then remote)
     local default = git.run({ "symbolic-ref", "--short", "refs/remotes/origin/HEAD" })[1] or "origin/main"
     local default_local = default:gsub("^[^/]+/", "")
-    local bases = {}
-    for _, kind in ipairs { "local", "remote" } do
-      local first = kind == "local" and default_local or default
-      local kind_bases = vim.tbl_filter(function(b) return b.kind == kind and b.name ~= first end, branches)
-      if vim.iter(branches):any(function(b) return b.kind == kind and b.name == first end) then
-        table.insert(kind_bases, 1, { kind = kind, name = first })
-      end
-      vim.list_extend(bases, kind_bases)
+    local function named(name)
+      return vim.tbl_filter(function(b) return b.name == name end, branches)
     end
-    vim.ui.select(items, {
-      prompt = config.messages.pick_compare,
-      format_item = function(i)
-        return config.messages.compare_item:format(i.kind, i.name, i.path and vim.fn.fnamemodify(i.path, ":~") or "")
-      end,
-    }, function(compare)
-      if not compare then return end
-      vim.ui.select(bases, {
-        prompt = config.messages.pick_base,
-        format_item = function(b) return config.messages.compare_item:format(b.kind, b.name, "") end,
-      }, function(b)
-        if not b then return end
-        local r = {
-          base = b.name,
-          kind = compare.kind,
-          name = compare.name,
-          repo = repo,
-          ref = compare.ref,
-          path = compare.path,
-        }
-        if not git.merge_base(r) then return end
-        vim.cmd.tabnew()
-        review.open(r)
+    local bases = vim.list_extend(named(default), named(default_local))
+    vim.list_extend(
+      bases,
+      vim.tbl_filter(function(b) return b.name ~= default and b.name ~= default_local end, branches)
+    )
+    vim.ui.select(bases, {
+      prompt = config.messages.pick_base,
+      format_item = function(b) return config.messages.compare_item:format(b.kind, b.name, "") end,
+    }, function(base)
+      if not base then return end
+      vim.ui.select(items, {
+        prompt = config.messages.pick_compare,
+        format_item = function(i)
+          return config.messages.compare_item:format(i.kind, i.name, i.path and vim.fn.fnamemodify(i.path, ":~") or "")
+        end,
+      }, function(compare)
+        if compare then review.new(base.name, compare, repo) end
       end)
     end)
   end,
@@ -289,6 +255,37 @@ mappings = {
     ["<Leader>g.e"] = { cmd.edit, desc = "Edit local or remote review in a worktree" },
     ["<Leader>g.d"] = { cmd.delete, desc = "Delete review worktree" },
     ["<Leader>g.-"] = { cmd.toggle_tree, desc = "Toggle review tree" },
+  },
+}
+
+commands = {
+  GitReview = {
+    -- base...compare, the picker's order; both any revision (branch, tag, commit)
+    function(c)
+      local base, compare = c.args:match "^(.+)%.%.%.(.+)$"
+      if not base then return vim.notify(config.messages.review_command_usage, vim.log.levels.ERROR) end
+      -- a branch reviews like the picker's choice (its worktree when checked out), any other revision as a snapshot
+      local items, _, repo = git.review_choices()
+      local choice = vim.iter(items):find(function(i) return i.name == compare end)
+        or { kind = "rev", name = compare, ref = compare }
+      review.new(base, choice, repo)
+    end,
+    nargs = 1,
+    -- branch names; after "base..." completes the compare
+    complete = function(lead)
+      local prefix = lead:match "^(.*%.%.%.)" or ""
+      local typed = lead:sub(#prefix + 1)
+      local _, branches = git.review_choices()
+      -- a base branch followed by "." or "..": complete to "base..." (the compare comes next)
+      local base = prefix == "" and typed:match "^(.-)%.%.?$"
+      if base and vim.iter(branches):any(function(b) return b.name == base end) then return { base .. "..." } end
+      return vim
+        .iter(branches)
+        :filter(function(b) return vim.startswith(b.name, typed) end)
+        :map(function(b) return prefix .. b.name end)
+        :totable()
+    end,
+    desc = "Review base...compare",
   },
 }
 
@@ -540,6 +537,15 @@ package.preload["resession.extensions." .. config.namespace] = function()
 end
 
 review = {
+  -- review compare (a review_choices item) against base in a new tab
+  new = function(base, compare, repo)
+    local r =
+      { base = base, kind = compare.kind, name = compare.name, repo = repo, ref = compare.ref, path = compare.path }
+    if not git.merge_base(r) then return end
+    vim.cmd.tabnew()
+    review.open(r)
+  end,
+
   -- fill the current tab with review r; checkout and worktree reviews (r.path) are editable, local and remote
   -- read-only. current: see review.load
   open = function(r, current)
@@ -1286,6 +1292,7 @@ return {
       return require("astrocore").extend_tbl(opts, {
         mappings = mappings,
         autocmds = autocmds,
+        commands = commands,
       })
     end,
   },
