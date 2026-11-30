@@ -202,10 +202,12 @@ utils = {
   -- https://docs.astronvim.com/recipes/sessions/
   -- calculate the current session name: cwd plus git branch when inside a repo
   get_session_name = function()
-    local name = vim.fn.getcwd()
-    local branch = vim.fn.system "git branch --show-current"
-    if vim.v.shell_error == 0 then
-      return name .. vim.trim(branch --[[@as string]])
+    -- global cwd, not the current tab's: a review tab has a tab-local cwd (its worktree), so quitting from one
+    -- would save the whole session under the worktree's name, and the next start in the repo would not find it
+    local name = vim.fn.getcwd(-1, -1)
+    local branch = vim.trim(vim.fn.system { "git", "-C", name, "branch", "--show-current" } --[[@as string]])
+    if vim.v.shell_error == 0 and branch ~= "" then
+      return name .. "@" .. branch
     else
       return name
     end
