@@ -25,6 +25,7 @@
   "permissions": {
     "allow": [
       "Bash(find:*)",
+      "Bash(git push:*)",
       "Bash(date:*)",
       "Bash(echo:*)",
       "Bash(cat:*)",
@@ -85,13 +86,14 @@
       "Read(**/*.jks)",
       "Read(**/*.keystore)",
       "Bash(sudo:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(glab mr merge:*)",
       "Read(**/.ssh/**)",
       "Edit(**/.ssh/**)",
       "Edit(**/.env)",
       "Edit(**/.env.*)"
     ],
     "ask": [
-      "Bash(git push:*)",
       "Bash(git reset --hard:*)",
       "Bash(git clean:*)",
       "Bash(git rebase:*)",
