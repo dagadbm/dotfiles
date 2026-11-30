@@ -60,6 +60,11 @@
     "description.text": "Matt Pocock's agent skills for real engineering — grilling, spec/ticket flows, TDD, code review, domain modelling and more. Plug-and-play, not vibe coding."
   },
   {
+    "uid": "plugin:DietrichGebert+ponytail+ponytail",
+    "name.text": "ponytail (DietrichGebert/ponytail)",
+    "description.text": "Forces the laziest solution that works. YAGNI, stdlib first, one line over fifty."
+  },
+  {
     "uid": "plugin:custom",
     "name.text": "dagadbm",
     "description.text": "My own prompts"
@@ -617,7 +622,7 @@
   {
     "uid": "cursor+plugins+pstack--statechart",
     "name.text": "statechart",
-    "description.text": "pstack (cursor/plugins) · Check a TLA+ model of a system that moves between states, such as a product flow, a protocol, or a service, and draw it as a Mermaid statechart. The report gives the shortest path to each state that breaks a rule. Use for /statechart, or to show a bug as a path through states."
+    "description.text": "pstack (cursor/plugins) · Check a TLA+ model or a Lean 4 proof and draw it as Mermaid. For TLA+, checks rules with TLC and shows shortest bug paths. For Lean 4, draws lemma dependencies and proof trees in plain English, flagging unproven gaps, failing steps, native code, and custom axioms. Use for /statechart."
   },
   {
     "uid": "cursor+plugins+pstack--swarm",
@@ -888,6 +893,36 @@
     "uid": "anthropics+claude-plugins-official+mattpocock-skills--writing-for-agents",
     "name.text": "writing-for-agents",
     "description.text": "mattpocock-skills (anthropics/claude-plugins-official) · Writing documents for agents. Use when creating or editing skills, or modifying AGENTS.md or CLAUDE.md."
+  },
+  {
+    "uid": "DietrichGebert+ponytail+ponytail--ponytail",
+    "name.text": "ponytail",
+    "description.text": "ponytail (DietrichGebert/ponytail) · Lazy senior dev mode: the smallest change that fully solves the task, and a reply a busy human understands in one read. Use on any coding task (writing, fixing, refactoring, reviewing, choosing dependencies) and when the user says \"ponytail\", \"be lazy\", \"simplest solution\", \"yagni\", or complains about over-engineering or bloat. Levels: lite, full (default), ultra."
+  },
+  {
+    "uid": "DietrichGebert+ponytail+ponytail--ponytail-audit",
+    "name.text": "ponytail-audit",
+    "description.text": "ponytail (DietrichGebert/ponytail) · Quality audit of a whole repo: bugs, security holes, what breaks under real load, risky code without tests, slow paths, and what to delete, merge or split. Ranked, each finding explained in plain English. One-shot report, changes nothing. Use for \"audit this codebase\", \"review the whole repo\", \"find bloat\", \"what can I delete\", /ponytail-audit."
+  },
+  {
+    "uid": "DietrichGebert+ponytail+ponytail--ponytail-debt",
+    "name.text": "ponytail-debt",
+    "description.text": "ponytail (DietrichGebert/ponytail) · List every `shortcut:` comment (and older `ponytail:` ones) as a debt ledger. One-shot report, changes nothing. Use for \"ponytail debt\", \"what did ponytail defer\", \"list the shortcuts\", /ponytail-debt."
+  },
+  {
+    "uid": "DietrichGebert+ponytail+ponytail--ponytail-gain",
+    "name.text": "ponytail-gain",
+    "description.text": "ponytail (DietrichGebert/ponytail) · Show ponytail's measured savings (code, cost, speed) from the benchmark. One-shot display. Use for /ponytail-gain, \"what does ponytail save\", \"ponytail impact\"."
+  },
+  {
+    "uid": "DietrichGebert+ponytail+ponytail--ponytail-help",
+    "name.text": "ponytail-help",
+    "description.text": "ponytail (DietrichGebert/ponytail) · Quick reference for ponytail levels, skills and commands. One-shot display. Use for /ponytail-help, \"ponytail help\", \"how do I use ponytail\"."
+  },
+  {
+    "uid": "DietrichGebert+ponytail+ponytail--ponytail-review",
+    "name.text": "ponytail-review",
+    "description.text": "ponytail (DietrichGebert/ponytail) · Quality review of a change: is the logic right, is it safe, does it hold under real load, is risky code tested, is it fast enough, and is every line needed. Reads the connected code, not only the diff. Each finding is explained in plain English. Use for \"review this\", \"code review\", \"review the last commit\", \"review my PR\", \"is this over-engineered\", /ponytail-review."
   },
   {
     "uid": "custom--alfred-workflows",

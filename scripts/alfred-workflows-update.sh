@@ -27,6 +27,7 @@ plugins=(
   "claude forrestchang/andrej-karpathy-skills"
   "claude anthropics/skills"
   "claude anthropics/claude-plugins-official mattpocock-skills"
+  "claude DietrichGebert/ponytail ponytail"
 )
 prompts_plugins="$(printf '%s\n' "${plugins[@]}")"
 prompts_custom_dir="$PWD/$workflow/custom"

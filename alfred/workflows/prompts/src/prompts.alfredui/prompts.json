@@ -60,6 +60,11 @@
     "description.text": "Matt Pocock's agent skills for real engineering — grilling, spec/ticket flows, TDD, code review, domain modelling and more. Plug-and-play, not vibe coding."
   },
   {
+    "uid": "plugin:DietrichGebert+ponytail+ponytail",
+    "name.text": "ponytail (DietrichGebert/ponytail)",
+    "description.text": "Forces the laziest solution that works. YAGNI, stdlib first, one line over fifty."
+  },
+  {
     "uid": "plugin:custom",
     "name.text": "dagadbm",
     "description.text": "My own prompts"
