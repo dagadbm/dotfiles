@@ -282,7 +282,7 @@
   {
     "uid": "addyosmani+agent-skills+agent-skills--performance-optimization",
     "name.text": "performance-optimization",
-    "description.text": "agent-skills (addyosmani/agent-skills) · Optimizes application performance across frontend, backend, queries, and databases. Use when performance requirements exist, when you suspect performance regressions, when Core Web Vitals or load times need improvement, when N+1 query patterns need fixing, or when profiling reveals bottlenecks."
+    "description.text": "agent-skills (addyosmani/agent-skills) · Optimizes application performance across frontend, backend, queries, and databases. Use when performance requirements exist, when you suspect performance regressions, when Core Web Vitals or load times need improvement, when N+1 query patterns need fixing, or when profiling reveals bottlenecks. Use when asked why code is slow or how to make it fast, even when the code is pasted inline and the fix looks obvious."
   },
   {
     "uid": "addyosmani+agent-skills+agent-skills--planning-and-task-breakdown",
@@ -323,6 +323,11 @@
     "uid": "t3dotgg+tstack+tstack--babysit-pr",
     "name.text": "babysit-pr",
     "description.text": "tstack (t3dotgg/tstack) · Monitor a pull request through review and CI. Use when the user asks to monitor, watch, or babysit a PR."
+  },
+  {
+    "uid": "t3dotgg+tstack+tstack--catch-up",
+    "name.text": "catch-up",
+    "description.text": "tstack (t3dotgg/tstack) · Trigger this if the user says 'catch up' or 'catch me up'."
   },
   {
     "uid": "t3dotgg+tstack+tstack--council",
@@ -622,7 +627,7 @@
   {
     "uid": "cursor+plugins+pstack--statechart",
     "name.text": "statechart",
-    "description.text": "pstack (cursor/plugins) · Check a TLA+ model or a Lean 4 proof and draw it as Mermaid. For TLA+, checks rules with TLC and shows shortest bug paths. For Lean 4, draws lemma dependencies and proof trees in plain English, flagging unproven gaps, failing steps, native code, and custom axioms. Use for /statechart."
+    "description.text": "pstack (cursor/plugins) · Check a TLA+ model with TLC or a Lean 4 proof and draw it as Mermaid. Report shortest bug paths for TLA+, and plain-English lemma graphs, proof trees, gaps, failing steps, native code, and custom axioms for Lean 4. Use for /statechart."
   },
   {
     "uid": "cursor+plugins+pstack--swarm",

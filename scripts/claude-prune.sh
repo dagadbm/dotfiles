@@ -38,11 +38,12 @@ _expected_plugins() {
 
 
 # Plugins installed locally, enabled or disabled, as "id<TAB>scope<TAB>state".
-# claude.ai-synced plugins are skipped: they cannot be removed here.
+# claude.ai-synced and @builtin plugins are skipped: they cannot be removed here
+# (uninstall fails with "not found in installed plugins").
 # Run from $HOME: project-scoped plugins are only listed from their own project.
 _installed_plugins() {
   (cd "$HOME" && claude plugin list --json 2>/dev/null) |
-    jq -r '.[] | select(.scope != "synced") | [.id, .scope, (if .enabled then "enabled" else "disabled" end)] | @tsv' | sort -u
+    jq -r '.[] | select(.scope != "synced" and (.id | endswith("@builtin") | not)) |[.id, .scope, (if .enabled then "enabled" else "disabled" end)] | @tsv' | sort -u
 }
 
 # Scope of one installed plugin: user, project or local.

@@ -257,7 +257,7 @@
   {
     "uid": "cursor+plugins+pstack--statechart",
     "name.text": "statechart",
-    "description.text": "Check a TLA+ model or a Lean 4 proof and draw it as Mermaid. For TLA+, checks rules with TLC and shows shortest bug paths. For Lean 4, draws lemma dependencies and proof trees in plain English, flagging unproven gaps, failing steps, native code, and custom axioms. Use for /statechart."
+    "description.text": "Check a TLA+ model with TLC or a Lean 4 proof and draw it as Mermaid. Report shortest bug paths for TLA+, and plain-English lemma graphs, proof trees, gaps, failing steps, native code, and custom axioms for Lean 4. Use for /statechart."
   },
   {
     "uid": "cursor+plugins+pstack--swarm",

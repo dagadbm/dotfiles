@@ -5,6 +5,11 @@
     "description.text": "Monitor a pull request through review and CI. Use when the user asks to monitor, watch, or babysit a PR."
   },
   {
+    "uid": "t3dotgg+tstack+tstack--catch-up",
+    "name.text": "catch-up",
+    "description.text": "Trigger this if the user says 'catch up' or 'catch me up'."
+  },
+  {
     "uid": "t3dotgg+tstack+tstack--council",
     "name.text": "council",
     "description.text": "Trigger this if the user says 'council'."
