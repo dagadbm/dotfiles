@@ -1,3 +1,6 @@
+# https://sudolabs.nz/blog/macos-ssh-post-quantum-key-exchange-fix
+KexAlgorithms ^mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com
+
 Host github-personal github.com
     HostName github.com
     User git
