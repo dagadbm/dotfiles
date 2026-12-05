@@ -15,7 +15,9 @@ _claude_root() {
 }
 
 _claude_data() {
-  local -a catalog=($HOME/.claude/cache/model-catalog/*.json(N.om[1]))
+  # *.badges.json sidecars hold only id/section, not the catalog
+  setopt localoptions extendedglob
+  local -a catalog=($HOME/.claude/cache/model-catalog/*.json~*.badges.json(N.om[1]))
   case $1 in
     catalog) print -r -- $catalog ;;
     models) (( $#catalog )) && jq -r '.catalog.config.models[] | "\(.id)\t\(.name)"' $catalog ;;
