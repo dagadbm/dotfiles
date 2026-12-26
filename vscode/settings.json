@@ -42,17 +42,6 @@
   "github.copilot.nextEditSuggestions.enabled": true,
   "go.toolsManagement.autoUpdate": true,
   "javascript.updateImportsOnFileMove.enabled": "always",
-  "kilo-code.allowedCommands": [
-    "git log",
-    "git diff",
-    "git show",
-    "npm",
-    "mkdir",
-    "git diff dev...local-review",
-    "git"
-  ],
-  "kilo-code.debug": false,
-  "kilo-code.deniedCommands": [],
   "multiCommand.commands": [
     {
       "command": "multiCommand.searchWordUnderCursor",
@@ -82,10 +71,6 @@
     }
   ],
   "python.defaultInterpreterPath": "/Users/dagadbm/.local/share/mise/installs/python/3.14.0/bin/python",
-  "terminal.integrated.commandsToSkipShell": [
-    "kilo-code.new.agentManagerOpen",
-    "kilo-code.new.agentManager.showTerminal"
-  ],
   "terminal.integrated.env.osx": {
     "FIG_NEW_SESSION": "1"
   },
