@@ -125,6 +125,5 @@ cask "claude-code@latest"
 ### speech to text
 cask "anomaly-hex"
 ### utils
-cask "agentsview"
 cask "terminal-browser"
 cask "lm-studio", args: { appdir: "/Applications" } # can only run on /Applications
