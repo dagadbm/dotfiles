@@ -119,6 +119,7 @@ cask "microsoft-teams"
 cask "claude", args: { appdir: "/Applications" }
 cask "chatgpt", args: { appdir: "/Applications" }
 cask "google-gemini", args: { appdir: "/Applications" }
+cask "t3-code"
 ## tui
 cask "claude-code@latest"
 ### speech to text
