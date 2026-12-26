@@ -96,7 +96,7 @@ cask "visual-studio-code", args: { appdir: "/Applications" }
 cask "zed"
 ## browsers
 cask "crest-browser", args: { appdir: "/Applications" }
-cask "google-chrome"
+cask "google-chrome", args: { appdir: "/Applications" }
 ## social
 cask "discord", args: { appdir: "/Applications" }
 cask "whatsapp", args: { appdir: "/Applications" }
@@ -119,7 +119,7 @@ cask "ngrok"
 cask "dbeaver-community"
 ## meetings
 cask "zoom"
-cask "microsoft-teams"
+cask "microsoft-teams", args: { appdir: "/Applications" }
 ## agents
 ### gui
 cask "claude", args: { appdir: "/Applications" }
