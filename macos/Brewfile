@@ -99,6 +99,10 @@ cask "slack"
 cask "spotify", args: { appdir: "/Applications" }
 ## clipboard
 cask "maccy", args: { appdir: "/Applications" }
+## menu bar
+### hides the macOS 27.3+ "Accessing keyboard and mouse" pill and icon
+tap "stuible/tap", trusted: true
+cask "stuible/tap/disbar", args: { appdir: "/Applications" }, trusted: true
 ## fonts
 cask "font-jetbrains-mono-nerd-font"
 ## development
