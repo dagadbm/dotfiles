@@ -85,6 +85,12 @@ cask "1password", args: { appdir: "/Applications" }
 ## notes
 cask "obsidian", args: { appdir: "/Applications" }
 cask "microsoft-onenote", args: { appdir: "/Applications" }
+## cloud storage
+cask "dropbox", args: { appdir: "/Applications" }
+## ntfs
+### mounty mounts NTFS drives read-write, macfuse is the filesystem layer it needs
+cask "macfuse"
+cask "mounty", args: { appdir: "/Applications" }
 ## editors
 cask "visual-studio-code", args: { appdir: "/Applications" }
 cask "zed"
