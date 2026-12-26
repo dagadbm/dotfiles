@@ -282,6 +282,9 @@ case ":$PATH:" in
 esac
 # pnpm end
 
+# t3code
+export PATH="$PATH:$HOME/.local/bin"
+
 # work
 source "$HOME/zshrc.work.zsh"
 

@@ -28,5 +28,10 @@
     "uid": "DietrichGebert+ponytail+ponytail--ponytail-review",
     "name.text": "ponytail-review",
     "description.text": "Quality review of a change: is the logic right, is it safe, does it hold under real load, is risky code tested, is it fast enough, and is every line needed. Reads the connected code, not only the diff. Each finding is explained in plain English. Use for \"review this\", \"code review\", \"review the last commit\", \"review my PR\", \"is this over-engineered\", /ponytail-review."
+  },
+  {
+    "uid": "DietrichGebert+ponytail+ponytail--ponytail-task-to-pr",
+    "name.text": "ponytail-task-to-pr",
+    "description.text": "Turns a task into a GitHub PR, then reviews and fixes it until nothing is left: worktree, branch, code, tests, PR, and up to 10 review rounds, each with a fresh ponytail-review agent that posts inline comments, which get fixed, answered and resolved. Pushes and posts on GitHub, so run it only when the user calls /ponytail-task-to-pr by name, never on your own. Accepts a ticket URL or ID, plain text, or the task discussed in the chat, or a PR link to continue an open PR."
   }
 ]

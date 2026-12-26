@@ -95,6 +95,11 @@
     "description.text": "Spawn Comment Sicko, fix accepted findings, and offer encodings for claimed constraints."
   },
   {
+    "uid": "cursor+plugins+pstack--no-prose",
+    "name.text": "no-prose",
+    "description.text": "Audit unstructured agent-facing prose, replace enforceable rules with code, types, lints, and tests, and prune remaining text by blinded ablation. Use for /no-prose."
+  },
+  {
     "uid": "cursor+plugins+pstack--poteto-help",
     "name.text": "poteto-help",
     "description.text": "Guides users through pstack setup, /poteto-mode, and picking the skill, playbook, or principle for a task. Type /poteto-help with a question."

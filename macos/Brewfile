@@ -118,8 +118,7 @@ cask "google-gemini", args: { appdir: "/Applications" }
 ## tui
 cask "claude-code@latest"
 ### speech to text
-tap "anomalyco/tap", trusted: true
-cask "anomalyco/tap/hex", trusted: true
+cask "anomaly-hex"
 ### utils
 cask "agentsview"
 cask "terminal-browser"
